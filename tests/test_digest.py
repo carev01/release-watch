@@ -318,3 +318,78 @@ async def test_a_vendor_without_a_known_tier_is_sent_with_none(session_factory):
     route = respx.post(HOOK).mock(return_value=httpx.Response(202))
     await run_digest(session_factory, teams(), web_base_url="http://rw", now=NOW)
     assert json.loads(route.calls[-1].request.content)["tier"] is None
+
+
+DUP_BODY = ("## November 23, 2026\n\ninSync Client 8.2.1 is now available for macOS and Windows. It adds protection "
+            "for Claude CLI data and fixes high CPU usage during backups on large folders.")
+
+
+def druva_pages(sf, n=2):
+    with sf() as s:
+        pages = [page(s, "Druva", None, f"https://help.druva.com/{i}", title=f"Release notes {i}") for i in range(n)]
+        s.add(JobRun(job="watch", started_at=NOW - timedelta(hours=2), finished_at=NOW - timedelta(hours=1),
+                     status="ok"))
+        s.commit()
+        return [p.id for p in pages]
+
+
+def entry(sf, src_id, *, body=DUP_BODY, heading="November 23, 2026", kind="new", status="queued", age_h=3,
+          url=None):
+    with sf() as s:
+        ev = EntryEvent(source_id=src_id, kind=kind, heading=heading, body=body, summary="inSync 8.2.1",
+                        url=url, status=status, created_at=NOW - timedelta(hours=age_h),
+                        sent_at=NOW - timedelta(hours=age_h) if status == "sent" else None)
+        s.add(ev)
+        s.commit()
+        return ev.id
+
+
+@respx.mock
+async def test_one_entry_on_two_pages_of_a_vendor_is_one_card(session_factory):
+    a, b = druva_pages(session_factory)
+    entry(session_factory, a, url="https://help.druva.com/0")
+    entry(session_factory, b, body=DUP_BODY.replace("macOS", "**macOS**"), url="https://help.druva.com/1")
+    route = respx.post(HOOK).mock(return_value=httpx.Response(202))
+    await run_digest(session_factory, teams(), web_base_url="http://rw", now=NOW)
+    texts = posted_texts(route)
+    assert len(texts) == 2  # the summary and one entry card
+    assert "Druva: 1 new" in texts[0]
+    assert "Also on: [Release notes 1](https://help.druva.com/1)" in texts[1]
+    with session_factory() as s:
+        assert {e.status for e in s.scalars(select(EntryEvent))} == {"sent"}
+
+
+@respx.mock
+async def test_an_entry_already_sent_from_another_page_is_not_sent_again(session_factory):
+    a, b = druva_pages(session_factory)
+    entry(session_factory, a, status="sent", age_h=30)
+    dup = entry(session_factory, b)
+    route = respx.post(HOOK).mock(return_value=httpx.Response(202))
+    await run_digest(session_factory, teams(), web_base_url="http://rw", now=NOW)
+    assert len(route.calls) == 1  # the summary only
+    with session_factory() as s:
+        ev = s.get(EntryEvent, dup)
+        assert (ev.status, ev.reason) == ("dismissed", "duplicate")
+
+
+@respx.mock
+async def test_different_entries_and_same_page_repeats_still_get_their_own_cards(session_factory):
+    a, b = druva_pages(session_factory)
+    entry(session_factory, a, status="sent", age_h=30)
+    entry(session_factory, a, kind="edited", age_h=2)  # the same page again: an edit, not a copy
+    entry(session_factory, b, heading="November 24, 2026")  # another day's entry
+    entry(session_factory, b, body="## November 23, 2026\n\nDruva adds backup for Microsoft Copilot agents.",
+          age_h=1)  # the same day, other news
+    route = respx.post(HOOK).mock(return_value=httpx.Response(202))
+    await run_digest(session_factory, teams(), web_base_url="http://rw", now=NOW)
+    assert len(route.calls) == 4
+
+
+@respx.mock
+async def test_a_copy_sent_long_ago_does_not_hold_back_a_new_entry(session_factory):
+    a, b = druva_pages(session_factory)
+    entry(session_factory, a, status="sent", age_h=24 * 20)
+    entry(session_factory, b)
+    route = respx.post(HOOK).mock(return_value=httpx.Response(202))
+    await run_digest(session_factory, teams(), web_base_url="http://rw", now=NOW)
+    assert len(route.calls) == 2

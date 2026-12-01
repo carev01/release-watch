@@ -17,6 +17,10 @@ from release_watch.tiers import tier_of
 from release_watch.watch.rules import newer_than_tracked, version_tuple
 
 STALE_WATCH = timedelta(hours=26)
+# Some vendors publish one entry on several pages (Druva: "Endpoints" and "inSync Client", GovCloud copies).
+# On 45 days of events the copies overlapped 0.91-1.0 and the closest different entries 0.82.
+DUPLICATE_WINDOW = timedelta(days=14)
+DUPLICATE_OVERLAP = 0.9
 
 
 def _named_product(vendor: str, product: str | None, bodies: list[str]) -> str | None:
@@ -82,14 +86,64 @@ def _grouped(events: list, sources: dict, products: dict) -> dict[str, list]:
     return dict(sorted(groups.items()))
 
 
+def _shingles(text: str) -> frozenset:
+    """Word triples, so markup and spacing differences between two copies don't count."""
+    words = re.findall(r"[a-z0-9]+(?:\.[a-z0-9]+)*", text.casefold())
+    return frozenset(tuple(words[i:i + 3]) for i in range(max(1, len(words) - 2)))
+
+
+def _copy_of(ev, other, sources: dict, shingles) -> bool:
+    """The same entry, published on another page of the same vendor."""
+    a, b = sources.get(ev.source_id), sources.get(other.source_id)
+    if a is None or b is None or a.id == b.id or a.vendor_name.casefold() != b.vendor_name.casefold():
+        return False
+    if ev.kind != other.kind or ev.heading.strip().casefold() != other.heading.strip().casefold():
+        return False
+    x, y = shingles(ev), shingles(other)
+    return len(x & y) / max(1, len(x | y)) >= DUPLICATE_OVERLAP
+
+
+def _fold_copies(s, events: list, sources: dict, now: datetime) -> tuple[list[tuple], list]:
+    """((event, its copies on other pages) to send, events already sent from another page in the last two weeks).
+
+    `sources` gains the pages of the earlier events it reads.
+    """
+    recent = list(s.scalars(select(EntryEvent).where(
+        EntryEvent.status == "sent", EntryEvent.kind.in_(("new", "edited")),
+        EntryEvent.created_at >= now - DUPLICATE_WINDOW)))
+    missing = {e.source_id for e in recent} - sources.keys()
+    if missing:
+        sources.update({w.id: w for w in s.scalars(select(WatchedSource).where(WatchedSource.id.in_(missing)))})
+    cache: dict = {}
+
+    def shingles(ev):
+        if ev.id not in cache:
+            cache[ev.id] = _shingles(ev.body or "")
+        return cache[ev.id]
+
+    kept: list[tuple] = []
+    copies: list = []
+    for ev in events:
+        if any(_copy_of(ev, old, sources, shingles) for old in recent):
+            copies.append(ev)
+            continue
+        first = next((k for k in kept if _copy_of(ev, k[0], sources, shingles)), None)
+        if first is None:
+            kept.append((ev, []))
+        else:
+            first[1].append(ev)
+    return kept, copies
+
+
 def _tiers(s) -> dict[str, int | None]:
     """Vendor name (casefolded) to DocExtractor tier."""
     return {v.name.casefold(): tier_of(v.tier_id) for v in s.scalars(select(CatalogVendor))}
 
 
-def _plan(s, *, web_base_url: str, now: datetime) -> tuple[list[tuple[list, list[dict], dict]], list]:
+def _plan(s, *, web_base_url: str, now: datetime) -> tuple[list[tuple[list, list[dict], dict]], list, list]:
     """((events marked sent after these cards, cards, what goes with each post) in posting order, events with
-    nothing to tell the owner). Each post names its category, vendor and tier, so the owner's flow can route it.
+    nothing to tell the owner, copies of entries already sent from another page). Each post names its category,
+    vendor and tier, so the owner's flow can route it. An entry on several pages of one vendor is one card.
 
     The digest says what DocExtractor needs: a version newer than it tracks, or one of its pages that moved.
     The watch following a page to its next-version URL is its own housekeeping, so those lines stay out.
@@ -100,7 +154,7 @@ def _plan(s, *, web_base_url: str, now: datetime) -> tuple[list[tuple[list, list
         WatchedSource.id.in_({e.source_id for e in queued})))}
     products = {p.de_id: p for p in s.scalars(select(CatalogProduct))}
 
-    versions, updates, silent, entry_events, counts = [], [], [], [], {}
+    versions, updates, silent, entry_events = [], [], [], []
     for ev in queued:
         src = sources.get(ev.source_id)
         if ev.reason in ("docextractor_moved", "docextractor_gone"):
@@ -109,8 +163,12 @@ def _plan(s, *, web_base_url: str, now: datetime) -> tuple[list[tuple[list, list
             product = products.get(ev.product_de_id or (src.product_de_id if src else None))
             (versions if _behind(product, ev.version) else silent).append(ev)
         else:
-            counts.setdefault(src.vendor_name if src else "?", {"new": 0, "edited": 0})[ev.kind] += 1
             entry_events.append(ev)
+    entries, copies = _fold_copies(s, entry_events, sources, now)
+    counts: dict[str, dict[str, int]] = {}
+    for ev, _ in entries:
+        src = sources.get(ev.source_id)
+        counts.setdefault(src.vendor_name if src else "?", {"new": 0, "edited": 0})[ev.kind] += 1
     version_groups = [(name, _version_lines(s, evs, sources, products))
                       for name, evs in _grouped(versions, sources, products).items()]
     update_groups = [(name, [ev.heading for ev in evs]) for name, evs in _grouped(updates, sources, products).items()]
@@ -123,29 +181,31 @@ def _plan(s, *, web_base_url: str, now: datetime) -> tuple[list[tuple[list, list
             f"{int((now - health.last_watch_ok).total_seconds() // 3600)} h ago"
         plan.append(([], [text_card(f"Release Watch: last successful watch was {age}. Check the watch job.")], health_meta))
     plan.append((versions + updates, [summary_card(health, version_groups, counts, now, updates=update_groups)], health_meta))
-    for ev in sorted(entry_events, key=lambda e: (e.kind != "new", e.created_at)):
+    for ev, same in sorted(entries, key=lambda k: (k[0].kind != "new", k[0].created_at)):
         src = sources.get(ev.source_id)
         product = products.get(src.product_de_id) if src and src.product_de_id else None
         vendor = src.vendor_name if src else "?"
         tier = tiers.get(vendor.casefold())
         if tier is None and product is not None:  # a source filed under a parent vendor: its product's vendor
             tier = tier_of(s.scalar(select(CatalogVendor.tier_id).where(CatalogVendor.de_id == product.vendor_de_id)))
-        plan.append(([ev], entry_cards(ev, vendor, product.name if product else None, web_base_url),
+        also = [(sources[c.source_id].title or c.url or sources[c.source_id].url, c.url or sources[c.source_id].url)
+                for c in same]
+        plan.append(([ev, *same], entry_cards(ev, vendor, product.name if product else None, web_base_url, also=also),
                      {"category": ev.kind, "tier": tier, "vendor": vendor}))
-    return plan, silent
+    return plan, silent, copies
 
 
 def preview_digest(session_factory, *, web_base_url: str, now: datetime) -> list[dict]:
     """The cards the next digest would carry, if it ran now. Marks nothing sent."""
     with session_factory() as s:
-        plan, _ = _plan(s, web_base_url=web_base_url, now=now)
+        plan, _, _ = _plan(s, web_base_url=web_base_url, now=now)
         return [card for _, cards, _ in plan for card in cards]
 
 
 async def run_digest(session_factory, teams, *, web_base_url: str, now: datetime, dry_run: bool = False,
                      out=print) -> dict:
     with session_factory() as s:
-        plan, silent = _plan(s, web_base_url=web_base_url, now=now)
+        plan, silent, copies = _plan(s, web_base_url=web_base_url, now=now)
 
     if dry_run:
         for _, cards, meta in plan:
@@ -171,6 +231,9 @@ async def run_digest(session_factory, teams, *, web_base_url: str, now: datetime
     with session_factory() as s:
         for ev in silent:
             s.get(EntryEvent, ev.id).status = "dismissed"
+        for ev in copies:
+            row = s.get(EntryEvent, ev.id)
+            row.status, row.reason, row.decided_at = "dismissed", "duplicate", now
         s.add(Digest(created_at=now, channel=channel, cards=delivered))
         s.commit()
     return {"cards": len(delivered), "events_sent": sent_events, "channel": channel}

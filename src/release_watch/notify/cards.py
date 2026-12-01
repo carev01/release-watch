@@ -76,14 +76,18 @@ def _folded(text: str, *, whole: bool = False, label: str = "Show full notes") -
     return [*([_text(preview)] if preview else []), fold], [toggle]
 
 
-def entry_cards(event, vendor: str, product: str | None, web_base_url: str) -> list[dict]:
+def entry_cards(event, vendor: str, product: str | None, web_base_url: str,
+                also: list[tuple[str, str | None]] = ()) -> list[dict]:
     """One card per entry. The summary is its main text; the vendor's words wait behind the toggle, and an entry
-    too long for one card shows its first part there with a link to the whole entry."""
+    too long for one card shows its first part there with a link to the whole entry. `also`: (title, url) of the
+    vendor's other pages carrying the same entry."""
     edited = event.kind == "edited"
     title = _unmarked(f"{'Edited · ' if edited else ''}{vendor}{f' · {product}' if product else ''}: {event.heading}")
     text = _unmarked(event.diff or "" if edited else card_markdown(event.body or ""))
     parts = split_parts(text)
     summary = [_text(event.summary)] if event.summary else []
+    if also:
+        summary.append(_text("Also on: " + ", ".join(f"[{t}]({u})" if u else t for t, u in also), isSubtle=True))
     blocks, actions = _folded(parts[0], whole=bool(summary),
                               label="Show what changed" if edited else "Show full notes")
     more = [_text(f"Full entry: {web_base_url}/events/{event.id}")] if len(parts) > 1 else []
