@@ -123,11 +123,16 @@ def split_entries(markdown: str, rule: dict | None = None) -> list[Entry]:
         if "end_regex" in rule:  # a page's own section blurbs end the entry above them
             stop = re.compile(rule["end_regex"], re.I)
             end = next((j for j in range(idx + 1, end) if stop.search(lines[j].strip())), end)
+        body = "\n".join(lines[idx:end]).strip()
+        # key_date: a page that holds only the current release (AvePoint's "What's New in this Release") names it by
+        # its release date, so the next release is a new entry rather than an edit that rewrites the whole page.
+        if rule.get("key_date") and not DATE_RE.search(text) and (date := DATE_RE.search(body)):
+            text = f"{text} – {date.group(0)}"
         key = entry_key(text)
         seen[key] = seen.get(key, 0) + 1
         if seen[key] > 1:
             key = f"{key} ({seen[key]})"
-        entries.append(Entry(key=key, heading=text, body="\n".join(lines[idx:end]).strip()))
+        entries.append(Entry(key=key, heading=text, body=body))
     return entries
 
 

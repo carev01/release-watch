@@ -143,3 +143,18 @@ def test_end_regex_keeps_section_blurbs_out_of_the_entry_above():
             "---\n\n**FAQ updates** - New or revised guidance\n\n## FAQ updates")
     entries = split_entries(page, {"heading_level": 3, "end_regex": r"^(\*\*(earlier capability|faq updates)\b.*|---)$"})
     assert [e.body.splitlines()[-1] for e in entries] == ["A.", "B."]
+
+
+def test_a_single_release_page_is_keyed_by_its_release_date():
+    """AvePoint's "What's New in this Release" pages hold one release; the next one replaces it."""
+    page = ("# What’s New in this Release?\n\n**Release Date for the Commercial Environment**: December 6, 2026\n\n"
+            "## General Updates\n\n* Wasabi is now a BYOS option.")
+    [entry] = split_entries(page, {"heading_level": 1, "key_date": True})
+    assert entry.heading == "What’s New in this Release? – December 6, 2026"
+    assert entry.key == "what’s new in this release? – december 6, 2026"
+    assert entry.body.startswith("# What’s New in this Release?")
+
+
+def test_key_date_leaves_an_undated_entry_alone():
+    [entry] = split_entries("# What’s New in this Release?\n\nNo date yet.", {"heading_level": 1, "key_date": True})
+    assert entry.key == "what’s new in this release?"

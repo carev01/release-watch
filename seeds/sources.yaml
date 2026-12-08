@@ -1469,57 +1469,59 @@ source_config:
 
 # --- AvePoint Learn (weekly login visit; tuned from the first visit's snapshots, 2026-11-05) ---
 # Each page is one release summary under a single H1 ("What's New in this Release?"); the site menu sits above
-# it and has no selector, so the entry starts at the H1: one entry per page, a new release arrives as an edit.
+# it and has no selector, so the entry starts at the H1: one entry per page. The next release replaces the page, so
+# the entry is keyed by the first date under the H1 (the release date): a new release arrives as a new entry with
+# its full text, not as an edit rewriting the whole page (2026-12-08). "View Change Logs" is a how-to page, no date.
 - url: "https://learn.avepoint.com/aos-release-notes/new-features-and-improvements.html"
-  split_rule: {"heading_level": 1}
+  split_rule: {"heading_level": 1, "key_date": true}
 - url: "https://learn.avepoint.com/avepoint-opus/whats-new-in-this-release.html"
-  split_rule: {"heading_level": 1}
+  split_rule: {"heading_level": 1, "key_date": true}
 - url: "https://learn.avepoint.com/cense/whats-new-in-this-release.html"
-  split_rule: {"heading_level": 1}
+  split_rule: {"heading_level": 1, "key_date": true}
 - url: "https://learn.avepoint.com/cloud-governance-administrator-guide/whats-new-in-this-release.html"
-  split_rule: {"heading_level": 1}
+  split_rule: {"heading_level": 1, "key_date": true}
 - url: "https://learn.avepoint.com/cloud-governance-portal-user-guide/whats-new-in-this-release.html"
-  split_rule: {"heading_level": 1}
+  split_rule: {"heading_level": 1, "key_date": true}
 - url: "https://learn.avepoint.com/cloud-management/whats-new-in-this-release.html"
-  split_rule: {"heading_level": 1}
+  split_rule: {"heading_level": 1, "key_date": true}
 - url: "https://learn.avepoint.com/confide-administrator-guide-v2/whats-new-in-this-release.html"
-  split_rule: {"heading_level": 1}
+  split_rule: {"heading_level": 1, "key_date": true}
 - url: "https://learn.avepoint.com/confide-administrator-guide/whats-new-in-this-release.html"
-  split_rule: {"heading_level": 1}
+  split_rule: {"heading_level": 1, "key_date": true}
 - url: "https://learn.avepoint.com/dynamics365/whats-new-in-this-release.html"
-  split_rule: {"heading_level": 1}
+  split_rule: {"heading_level": 1, "key_date": true}
 - url: "https://learn.avepoint.com/elements-user-guide/baseline-management/view-change-logs.html"
   split_rule: {"heading_level": 1}
 - url: "https://learn.avepoint.com/elements-user-guide/whats-new-in-this-release.html"
-  split_rule: {"heading_level": 1}
+  split_rule: {"heading_level": 1, "key_date": true}
 - url: "https://learn.avepoint.com/fly-user-guide/whats-new-in-this-release.html"
-  split_rule: {"heading_level": 1}
+  split_rule: {"heading_level": 1, "key_date": true}
 - url: "https://learn.avepoint.com/google-backup/whats-new-in-this-release.html"
-  split_rule: {"heading_level": 1}
+  split_rule: {"heading_level": 1, "key_date": true}
 - url: "https://learn.avepoint.com/iaas-paas/whats-new-in-this-release.html"
-  split_rule: {"heading_level": 1}
+  split_rule: {"heading_level": 1, "key_date": true}
 - url: "https://learn.avepoint.com/insights/whats-new-in-this-release.html"
-  split_rule: {"heading_level": 1}
+  split_rule: {"heading_level": 1, "key_date": true}
 - url: "https://learn.avepoint.com/m365/whats-new-in-this-release.html"
-  split_rule: {"heading_level": 1}
+  split_rule: {"heading_level": 1, "key_date": true}
 - url: "https://learn.avepoint.com/myhub-administrator-guide/whats-new-in-this-release.html"
-  split_rule: {"heading_level": 1}
+  split_rule: {"heading_level": 1, "key_date": true}
 - url: "https://learn.avepoint.com/policies-for-microsoft-365/whats-new-in-this-release.html"
-  split_rule: {"heading_level": 1}
+  split_rule: {"heading_level": 1, "key_date": true}
 - url: "https://learn.avepoint.com/saas-apps/whats-new-in-this-release.html"
-  split_rule: {"heading_level": 1}
+  split_rule: {"heading_level": 1, "key_date": true}
 - url: "https://learn.avepoint.com/salesforce/whats-new-in-this-release.html"
-  split_rule: {"heading_level": 1}
+  split_rule: {"heading_level": 1, "key_date": true}
 - url: "https://learn.avepoint.com/tygraph/whats-new-in-this-release.html"
-  split_rule: {"heading_level": 1}
+  split_rule: {"heading_level": 1, "key_date": true}
 # These two were link lists that caught the site menu ("Data migration" solution page, 2026-11-09): same
 # template as the rest, so read the same way.
 - url: "https://learn.avepoint.com/fly-support-lists/whats-new-in-this-release.html"
   kind: entry_page
-  split_rule: {"heading_level": 1}
+  split_rule: {"heading_level": 1, "key_date": true}
 - url: "https://learn.avepoint.com/recenter/whats-new-in-this-release.html"
   kind: entry_page
-  split_rule: {"heading_level": 1}
+  split_rule: {"heading_level": 1, "key_date": true}
 # --- Securiti Help Center (weekly login visit; tuned from the first visit's snapshots, 2026-11-06) ---
 # Most product pages split at their "## 1.153" version headings on their own; these 8 put "### Release updates -
 # <month>" under each version, which split into look-alike entries. Pinned to the version heading instead.
