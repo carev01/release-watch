@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator
 import httpx
 
 PAGE_LIMIT = 200
+RECOVERY_PAGE_LIMITS = (150, 97)
 ATTEMPTS = 3
 RETRY_BASE_DELAY = 1.0
 
@@ -57,16 +58,32 @@ class DocExtractorClient:
                 await asyncio.sleep(RETRY_BASE_DELAY * 2**attempt)
         raise DocExtractorError(last)
 
-    async def _list_all(self, path: str, key: str) -> list[dict]:
-        items: list[dict] = []
+    async def _read_pages(self, path: str, key: str, limit: int) -> tuple[dict, int, bool]:
+        """(rows by id, the listing's total, whether a row came back twice) for one pass at this page size."""
+        rows: dict = {}
+        skip, repeated = 0, False
         while True:
-            page = await self._get(path, {"skip": len(items), "limit": PAGE_LIMIT})
+            page = await self._get(path, {"skip": skip, "limit": limit})
             batch = page[key]
-            items.extend(batch)
-            if len(items) >= page["total"]:
-                return items
-            if not batch:
-                raise DocExtractorError(f"GET {path}: short read, got {len(items)} of {page['total']}")
+            for item in batch:
+                repeated |= item["id"] in rows
+                rows[item["id"]] = item
+            skip += len(batch)
+            if skip >= page["total"] or not batch:
+                return rows, page["total"], repeated
+
+    async def _list_all(self, path: str, key: str) -> list[dict]:
+        """Every row once. DocExtractor sorts some listings on a non-unique column, so a row can repeat across a
+        page boundary while the row it displaced is never served; other page sizes cut elsewhere and serve it."""
+        rows, total, repeated = await self._read_pages(path, key, PAGE_LIMIT)
+        for limit in RECOVERY_PAGE_LIMITS:
+            if len(rows) >= total or not repeated:
+                break
+            more, total, _ = await self._read_pages(path, key, limit)
+            rows = {**rows, **more}
+        if len(rows) < total:
+            raise DocExtractorError(f"GET {path}: short read, got {len(rows)} of {total}")
+        return list(rows.values())
 
     async def list_vendors(self) -> list[dict]:
         return await self._list_all("/vendors", "vendors")

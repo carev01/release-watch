@@ -77,3 +77,36 @@ async def test_short_pagination_read_raises():
     async with client() as c:
         with pytest.raises(DocExtractorError, match="1 of 3"):
             await c.list_sources()
+
+
+def _unstable_listing(ids: list[int]):
+    """DocExtractor sorts /sources on a non-unique column: row 199 comes back again at skip 200 and row 200 is
+    never served at page size 200. Other page sizes cut elsewhere, so they serve it."""
+    def respond(request):
+        skip, limit = int(request.url.params["skip"]), int(request.url.params["limit"])
+        order = ids[:]
+        if skip >= 200:
+            order[200] = ids[199]
+        return httpx.Response(200, json={"sources": [{"id": i} for i in order[skip:skip + limit]],
+                                         "total": len(ids)})
+    return respond
+
+
+@respx.mock
+async def test_a_row_repeated_across_pages_is_listed_once_and_the_one_it_hid_is_found():
+    respx.get(f"{BASE}/sources").mock(side_effect=_unstable_listing(list(range(250))))
+    async with client() as c:
+        items = await c.list_sources()
+    assert sorted(i["id"] for i in items) == list(range(250))
+
+
+@respx.mock
+async def test_a_listing_that_keeps_hiding_a_row_raises():
+    def respond(request):
+        skip, limit = int(request.url.params["skip"]), int(request.url.params["limit"])
+        rows = [{"id": i} for i in range(249)] + [{"id": 0}]  # row 249 never served
+        return httpx.Response(200, json={"sources": rows[skip:skip + limit], "total": 250})
+    respx.get(f"{BASE}/sources").mock(side_effect=respond)
+    async with client() as c:
+        with pytest.raises(DocExtractorError, match="249 of 250"):
+            await c.list_sources()
