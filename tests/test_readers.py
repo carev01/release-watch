@@ -163,3 +163,20 @@ def test_pdf_text_drops_page_footers_and_the_third_party_appendix(monkeypatch):
     assert "Intune device configuration backup." in text and "Restores of large tenants are slow." in text
     assert "l Third-party contributions" in text  # the contents line stays; only the appendix goes
     assert "Release Notes" not in text and "Azure.Core" not in text and "Newtonsoft" not in text
+
+
+@respx.mock
+async def test_a_json_article_is_split_like_a_page():
+    """Rewind's changelog is one Zendesk article (its HTML page sits behind a challenge): the article body is the
+    page, split at its month headings."""
+    html = ("<p>Newest first.</p>\n<h3>November / 2026</h3>\n<ul><li>\n<strong>Pilot Light</strong> preview</li></ul>"
+            "<h3>October / 2026</h3><ul><li>Entra ID sign-in</li></ul>")
+    respx.get("https://h.com/api/articles/7.json").mock(return_value=httpx.Response(
+        200, json={"article": {"id": 7, "title": "Product Changelog", "body": html}}))
+    rule = {"json_html": "article.body", "heading_level": 3}
+    async with fast_fetcher() as f:
+        r = await read_source(src("https://h.com/api/articles/7.json", split_rule=rule), f)
+    assert r.outcome == "ok"
+    assert [e.heading for e in r.entries] == ["November / 2026", "October / 2026"]
+    assert "**Pilot Light** preview" in r.entries[0].body and "Entra" not in r.entries[0].body
+    assert "\\n" not in r.entries[0].body  # the JSON string's escapes are decoded, not read as page text

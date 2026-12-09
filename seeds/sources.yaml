@@ -528,6 +528,27 @@ watched_sources:
   title: Quest documents bucket - vRanger release notes (S3 listing)
   notes: 'Public S3 listing of the Quest documents bucket from just after key 82442, so 82443_vRanger_7.8.7_ReleaseNotes.pdf is the first vRanger release
     notes it shows. A new release adds <number>_vRanger_<version>_ReleaseNotes*.pdf.'
+# --- New DocExtractor vendors and products (2026-12-09) ---
+- vendor: GitProtect
+  product: GitProtect
+  url: https://helpcenter.gitprotect.io/changelog
+  kind: index_page
+  title: GitProtect Changelog (all years)
+  notes: 'GitBook. The sidebar links every release (changelog/<year>/gitprotect-<version>), so this parent does not
+    move at the year change as discovery''s changelog/2026 would. Each release page is one entry.'
+- vendor: Rewind
+  product: Rewind
+  url: https://help.rewind.com/api/v2/help_center/en-us/articles/28787207671451.json
+  kind: entry_page
+  title: Rewind Product Changelog (help center API)
+  notes: 'The HTML article (help.rewind.com/hc/en-us/articles/28787207671451-Product-Changelog) sits behind a Cloudflare
+    challenge; the Zendesk API serves the same article. One "### <Month> / <year>" section per month, newest first.'
+- vendor: Cohesity
+  product: Alta SaaS Protection
+  url: https://docs.cohesity.com/docs/altasaasprotection
+  kind: index_page
+  title: Alta SaaS Protection documentation (version index)
+  notes: 'Like the other Cohesity products: shows "Version: N (Latest)", 3.19.1 on 2026-12-09.'
 news_sources:
 - vendor: Arcserve
   product: null
@@ -1577,3 +1598,19 @@ source_config:
   api_entries: '.'
 - url: https://docs.slide.tech/releases/
   api_entries: '^API\b'
+
+# --- New DocExtractor vendors and products (2026-12-09) ---
+# 6 releases in 2026 + earlier years, newest "GitProtect 2.6.0"; the child's main text without GitBook's
+# breadcrumb, "Last updated N days ago" and "Was this helpful?" (the selector GRAX and Flosum use)
+- url: "https://helpcenter.gitprotect.io/changelog"
+  follow: {"mode": "entry", "child_selector": "main .whitespace-pre-wrap", "pick": {"type": "links", "href_regex": "/changelog/\\d{4}/gitprotect-[\\d.]+$"}}
+# 50 entries, newest "November / 2026"
+- url: "https://help.rewind.com/api/v2/help_center/en-us/articles/28787207671451.json"
+  split_rule: {"json_html": "article.body", "heading_level": 3}
+- url: "https://docs.cohesity.com/docs/altasaasprotection"
+  follow: {"pick": {"type": "versions", "regex": "(\\d+(?:\\.\\d+)+)\\s*\\(Latest\\)"}}
+# The Release Notes landing DocExtractor tracks is a chapter ToC ("Enhancements and fixes"); one entry, followed
+# to the next version's URL by the watch, as for IT Analytics
+- url: "https://docs.cohesity.com/docs/altasaasprotection/3.19.1/174195541-174195571-0/v174195567-174195571"
+  selector: "article"
+  split_rule: {"whole": true, "key": "alta saas protection release notes"}

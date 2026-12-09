@@ -1,6 +1,7 @@
 """Read one watched source into entries, whatever its kind."""
 
 import io
+import json
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -12,7 +13,7 @@ from pypdf import PdfReader
 from release_watch.models import WatchedSource
 from release_watch.urls import normalize_url
 from release_watch.watch.extract import extract_markdown, html_to_markdown
-from release_watch.watch.rules import children, json_entries
+from release_watch.watch.rules import children, json_entries, json_path
 from release_watch.watch.split import Entry, split_entries
 
 ReadOutcome = Literal["ok", "suspect", "error", "gone"]
@@ -149,5 +150,9 @@ async def _read(source: WatchedSource, fetcher) -> ReadResult:
     rule = source.split_rule or {}
     if "json" in rule:
         return ReadResult("ok", "", json_entries(result.text, rule["json"]), **done)
-    md = extract_markdown(result.text, source.url, source.selector)
+    if "json_html" in rule:  # one JSON field holds the page's HTML (a Zendesk article): split it like a page
+        html = "\n".join(str(v) for v in json_path(json.loads(result.text), rule["json_html"]))
+        md = html_to_markdown(html)
+    else:
+        md = extract_markdown(result.text, source.url, source.selector)
     return ReadResult("ok", "", split_entries(md, rule), markdown=md, **done)
