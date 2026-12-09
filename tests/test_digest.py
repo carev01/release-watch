@@ -393,3 +393,25 @@ async def test_a_copy_sent_long_ago_does_not_hold_back_a_new_entry(session_facto
     route = respx.post(HOOK).mock(return_value=httpx.Response(202))
     await run_digest(session_factory, teams(), web_base_url="http://rw", now=NOW)
     assert len(route.calls) == 2
+
+
+@respx.mock
+async def test_an_entry_sent_without_a_summary_gets_one_before_it_is_posted(session_factory):
+    """An item the owner sends from Needs a look was held before the watch summarised it."""
+    from tests.fakes import SummaryLLM
+    seed(session_factory, n_new=0)
+    with session_factory() as s:
+        src = s.scalars(select(WatchedSource)).one()
+        s.add(EntryEvent(source_id=src.id, kind="new", heading="Release – December 6, 2026",
+                         body="## Release\n\n* Adds X.", url=src.url, status="queued", created_at=NOW))
+        s.add(EntryEvent(source_id=src.id, kind="edited", heading="Release notes", body="new text",
+                         diff="**Added**\n- Y", url=src.url, status="queued", created_at=NOW))
+        s.commit()
+    route = respx.post(HOOK).mock(return_value=httpx.Response(202))
+    await run_digest(session_factory, teams(), web_base_url="http://rw", now=NOW, llm=SummaryLLM())
+    texts = posted_texts(route)
+    assert any("Release – December 6, 2026" in t and "Adds X." in t for t in texts)
+    assert any("Release notes" in t and "Adds a feature." in t for t in texts)
+    with session_factory() as s:
+        assert {e.heading: e.summary for e in s.scalars(select(EntryEvent).where(EntryEvent.kind != "version"))
+                if e.status == "sent"} == {"Release – December 6, 2026": "Adds X.", "Release notes": "Adds a feature."}

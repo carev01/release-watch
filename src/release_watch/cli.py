@@ -152,7 +152,8 @@ def digest(dry_run: bool = typer.Option(False, "--dry-run", help="Print the card
 
     async def body(settings, session_factory) -> dict:
         return await run_digest(session_factory, None if dry_run else make_teams(settings),
-                                web_base_url=settings.web_base_url, now=datetime.now(UTC), dry_run=dry_run)
+                                web_base_url=settings.web_base_url, now=datetime.now(UTC), dry_run=dry_run,
+                                llm=None if dry_run else make_llm(settings))
 
     if dry_run:
         settings = get_settings()

@@ -15,6 +15,7 @@ from release_watch.models import CatalogProduct, CatalogVendor, Digest, Entry, E
 from release_watch.notify.cards import entry_cards, envelope, summary_card, text_card
 from release_watch.tiers import tier_of
 from release_watch.watch.rules import newer_than_tracked, version_tuple
+from release_watch.watch.summary import judge_edit, summarize_entry
 
 STALE_WATCH = timedelta(hours=26)
 # Some vendors publish one entry on several pages (Druva: "Endpoints" and "inSync Client", GovCloud copies).
@@ -202,8 +203,26 @@ def preview_digest(session_factory, *, web_base_url: str, now: datetime) -> list
         return [card for _, cards, _ in plan for card in cards]
 
 
+async def _fill_summaries(session_factory, llm) -> None:
+    """Entries the watch held before summarising them (sent later from Needs a look) get their summary now, so
+    their card reads like the rest. An edit's summary says what changed. No answer leaves the card as it was."""
+    with session_factory() as s:
+        for ev in s.scalars(select(EntryEvent).where(EntryEvent.status == "queued", EntryEvent.summary.is_(None),
+                                                     EntryEvent.kind.in_(("new", "edited")))):
+            src = s.get(WatchedSource, ev.source_id)
+            vendor = src.vendor_name if src else ""
+            if ev.kind == "new":
+                ev.summary = (await summarize_entry(llm, vendor, ev.heading, ev.body or ""))[0]
+            elif ev.diff:
+                meaningful, reason = await judge_edit(llm, vendor, ev.heading, ev.diff)
+                ev.summary = reason or None if meaningful is True else None
+        s.commit()
+
+
 async def run_digest(session_factory, teams, *, web_base_url: str, now: datetime, dry_run: bool = False,
-                     out=print) -> dict:
+                     out=print, llm=None) -> dict:
+    if llm is not None and not dry_run:
+        await _fill_summaries(session_factory, llm)
     with session_factory() as s:
         plan, silent, copies = _plan(s, web_base_url=web_base_url, now=now)
 
