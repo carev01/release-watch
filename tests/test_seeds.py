@@ -89,6 +89,25 @@ watched_sources:
     assert keys == ["https://help.zerto.com/updates#selector=#pmc", "https://help.zerto.com/updates#selector=#updates"]
 
 
+def test_source_config_with_a_selector_configures_that_section(catalog, tmp_path):
+    # Keepit: two sections and the plain page share one URL; a config naming "#pmc" is for the #pmc section
+    seed = """
+watched_sources:
+  - {vendor: Zerto, url: "https://help.zerto.com/updates", kind: section, selector: "#updates"}
+  - {vendor: Zerto, url: "https://help.zerto.com/updates", kind: section, selector: "#pmc"}
+  - {vendor: Zerto, url: "https://help.zerto.com/updates", kind: entry_page}
+source_config:
+  - {url: "https://help.zerto.com/updates", selector: "#pmc", split_rule: {heading_regex: "^1"}}
+"""
+    with catalog() as s:
+        load_seeds(s, write(tmp_path, seed))
+        rows = {r.url_key: r for r in s.scalars(select(WatchedSource))}
+    assert rows["https://help.zerto.com/updates#selector=#pmc"].split_rule == {"heading_regex": "^1"}
+    assert rows["https://help.zerto.com/updates#selector=#updates"].split_rule is None
+    plain = rows["https://help.zerto.com/updates"]
+    assert (plain.selector, plain.split_rule) == (None, None)
+
+
 def test_section_without_selector_errors(catalog, tmp_path):
     bad = "watched_sources:\n  - {vendor: Zerto, url: 'https://help.zerto.com/u', kind: section}\n"
     with catalog() as s, pytest.raises(ValueError, match="selector"):

@@ -549,6 +549,47 @@ watched_sources:
   kind: index_page
   title: Alta SaaS Protection documentation (version index)
   notes: 'Like the other Cohesity products: shows "Version: N (Latest)", 3.19.1 on 2026-12-09.'
+# --- New DocExtractor vendors (2026-12-12) ---
+- vendor: AutoRABIT
+  product: Vault
+  url: https://knowledgebase.autorabit.com/release-notes/release-notes/vault-release-notes
+  kind: index_page
+  title: AutoRABIT Vault Release Notes (one page per major line)
+  notes: 'GitBook. Links one page per major line (21.0 to 26.0 on 2026-12-13); a new line (27.0) is a new version.
+    The patches of a line are entries on its page, the next source.'
+- vendor: AutoRABIT
+  product: Vault
+  url: https://knowledgebase.autorabit.com/release-notes/release-notes/vault-release-notes/vault-release-notes-26.0
+  kind: entry_page
+  title: AutoRABIT Vault Release Notes 26.0
+  notes: 'One "## AutoRABIT Vault 26.x.y" section per patch with its release date; newest 26.2.11 (9 December 2026).'
+- vendor: Infrascale
+  product: Infrascale
+  url: https://docs.infrascale.com/dr/release-notes
+  kind: entry_page
+  title: Infrascale Backup & Disaster Recovery appliance firmware release notes
+  notes: 'One "#### <version>" section per release; newest 8.19.7 (November 3, 2026).'
+- vendor: Infrascale
+  product: Infrascale
+  url: https://docs.infrascale.com/dr/release-notes-backend/
+  kind: entry_page
+  title: Infrascale Backup & Disaster Recovery backend services release notes
+  notes: 'One "#### <version>" section per release; newest 1.5.7 (November 3, 2026). docs.infrascale.com/dashboard/release-notes
+    shows the same notes.'
+- vendor: Infrascale
+  product: Infrascale
+  url: https://docs.infrascale.com/cb/release-notes/windows/
+  kind: entry_page
+  title: Infrascale Cloud Backup for Windows release notes
+  notes: 'One "#### <version>" section per release; newest 8.4.1 (October 02, 2026). The macOS (last 2023), iOS (2022)
+    and Android (September 2025) notes are not watched.'
+- vendor: Skyvia
+  product: Skyvia
+  url: https://docs.skyvia.com/recent-releases/
+  kind: index_page
+  title: Skyvia release notes (one page per month)
+  notes: 'Links one page per month (recent-releases/<month>-<year>.html, older years under recent-releases/<year>/); newest
+    December 2026. Each month page is one entry; the newest is reread for additions.'
 news_sources:
 - vendor: Arcserve
   product: null
@@ -1614,3 +1655,21 @@ source_config:
 - url: "https://docs.cohesity.com/docs/altasaasprotection/3.19.1/174195541-174195571-0/v174195567-174195571"
   selector: "article"
   split_rule: {"whole": true, "key": "alta saas protection release notes"}
+
+# --- New DocExtractor vendors (2026-12-12) ---
+# CapStorm (GitBook, discovery's candidates): one page per release; the child's main text as for GitProtect.
+# 25 releases, newest "CopyStorm 10.68.1" (14-Dec-2026)
+- url: "https://learn.capstorm.com/copystorm-release-notes"
+  follow: {"mode": "entry", "child_selector": "main .whitespace-pre-wrap", "pick": {"type": "links", "href_regex": "/copystorm-release-notes/copystorm-\\d+[.-]\\d+[.-]\\d+$"}}
+- url: "https://learn.capstorm.com/copystorm-medic-release-notes"
+  follow: {"mode": "entry", "child_selector": "main .whitespace-pre-wrap", "pick": {"type": "links", "href_regex": "/copystorm-medic-release-notes/copystorm-medic-\\d+(-\\d+)+$"}}
+# 6 major lines, newest 26.0
+- url: "https://knowledgebase.autorabit.com/release-notes/release-notes/vault-release-notes"
+  follow: {"pick": {"type": "links", "href_regex": "/vault-release-notes/(vault-)?release-notes-\\d+(\\.\\d+)?$"}}
+# 22 entries, newest "AutoRABIT Vault 26.2.11"
+- url: "https://knowledgebase.autorabit.com/release-notes/release-notes/vault-release-notes/vault-release-notes-26.0"
+  selector: "main .whitespace-pre-wrap"
+  split_rule: {"heading_level": 2}
+# 105 months, newest "December 2026"
+- url: "https://docs.skyvia.com/recent-releases/"
+  follow: {"mode": "entry", "child_selector": "main", "pick": {"type": "links", "href_regex": "/recent-releases/(\\d{4}/)?[a-z]+-\\d{4}\\.html$"}}

@@ -89,7 +89,11 @@ def _check_follow(index: int, follow: dict) -> None:
 def _apply_config(session: Session, index: int, entry: dict, counts: dict[str, int]) -> None:
     """Per-source watch configuration (Task 12 tuning), applied to an existing source by URL."""
     key = entry.get("key") or normalize_url(entry["url"])
-    row = session.scalars(select(WatchedSource).where(WatchedSource.url_key == key)).first()
+    row = None
+    if entry.get("selector") and not entry.get("key"):  # a page split into sections (Keepit): that section's row
+        section = section_key(entry["url"], entry["selector"])
+        row = session.scalars(select(WatchedSource).where(WatchedSource.url_key == section)).first()
+    row = row or session.scalars(select(WatchedSource).where(WatchedSource.url_key == key)).first()
     if row is None:
         raise ValueError(f"source_config entry {index}: no source with url {entry['url']!r}")
     if entry.get("kind") is not None and entry["kind"] not in WATCHED_KINDS:
