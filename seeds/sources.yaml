@@ -1683,3 +1683,6 @@ source_config:
 # headings, read as nothing since 2026-11-28. One entry for the whole page, as for the other IBM release notes.
 - url: "https://www.ibm.com/docs/en/spferp/8.2.2?topic=release-notes"
   split_rule: {"whole": true, "key": "release notes"}
+  # The pin moved here from the 8.2.1 page: its guessed successor "release-notes-822" does not exist in 8.2.2 (IBM
+  # redirects a missing topic to the version's documentation index, watched by mistake 2026-11-03 to 2026-12-14).
+  follow: {"pin": {"version": "8.2.2", "signal": "https://www.ibm.com/docs/api/v1/product/storage-protect?lang=en", "successor": "https://www.ibm.com/docs/en/spferp/{version}?topic=release-notes"}}
