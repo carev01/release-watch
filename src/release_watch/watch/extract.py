@@ -18,10 +18,11 @@ NOISE_PATTERNS = re.compile(
 _FURNITURE = re.compile(r"^[ \t]*(was this (article|page) helpful\??|yes[ \t]*no|(previous|next) article[ \t]*\n\s*[^\n]*)[ \t]*$", re.I | re.M)
 # A line that is only a link to a spot on the same page is a table of contents ("On this page", Kasten).
 _CONTENTS_LINE = re.compile(r"^[ \t]*([*+-][ \t]+)?\[[^\]\n]*\]\(#[^)\n]*\)[ \t]*$", re.M)
-_LINK_QUERY = re.compile(r"(\]\([^)?\n]+)\?[^)\s]*")  # file names may hold spaces (Document360)
+# File names may hold spaces and a "(1)" copy suffix (Document360): a URL runs over balanced parentheses.
+_LINK_QUERY = re.compile(r"(\]\((?:[^()?\n]|\([^()?\n]*\))+)\?[^)\s]*")
 # In-page anchors: Docusaurus numbers them in page order ("#bug-fixes-27"), so one release added on top renumbers all.
 _ANCHOR_LINK = re.compile(r"\]\(#[^)]*\)")
-_BARE_QUERY = re.compile(r"(https?://[^\s)?\]]+)\?[^\s)\]]*")
+_BARE_QUERY = re.compile(r"(https?://(?:[^\s()?\]]|\([^()\s?\]]*\))+)\?[^\s)\]]*")
 
 
 # Main-content containers, most specific first. Readability extractors (trafilatura) drop headings that

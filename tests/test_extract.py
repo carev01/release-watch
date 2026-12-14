@@ -101,6 +101,17 @@ def test_signed_image_link_with_spaces_in_the_name_ignores_its_token():
     assert "4.01.00 pm.png" in normalize(link.format("06", "abc"))
 
 
+def test_signed_image_link_with_parentheses_in_the_name_ignores_its_token():
+    # Securiti (2026-12-14): "updatedlayout(1).png?...&sig=..." stopped the query rule at the ")", so every read
+    # hashed differently and no change on the page could be confirmed.
+    link = "![Layout](https://cdn.us.document360.io/x/Images/settings_updatedlayout(1).png?st=2026-12-{}T17%3A11&sig={})"
+    bare = "See https://cdn.us.document360.io/x/Images/profiles(1).png?st=2026-12-{}T17&sig={} for more."
+    for text in (link, bare):
+        assert body_hash("## 1.154\n\n" + text.format("14", "abc")) == body_hash("## 1.154\n\n" + text.format("21", "xyz"))
+    assert "settings_updatedlayout(1).png" in normalize(link.format("14", "abc"))
+    assert "for more" in normalize(bare.format("14", "abc"))
+
+
 def test_renumbered_in_page_anchors_are_not_a_change():
     # Docusaurus (Kasten, Portworx) numbers section anchors in page order; a release added on top renumbers them all.
     old = '## 8.0.11\n\n### Bug Fixes[​](#bug-fixes-26 "Direct link to Bug Fixes")\n\n* Fixed restore.'

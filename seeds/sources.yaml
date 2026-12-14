@@ -1678,3 +1678,8 @@ source_config:
 # 105 months, newest "December 2026"
 - url: "https://docs.skyvia.com/recent-releases/"
   follow: {"mode": "entry", "child_selector": "main", "pick": {"type": "links", "href_regex": "/recent-releases/(\\d{4}/)?[a-z]+-\\d{4}\\.html$"}}
+
+# IBM spferp "Release notes" (a DocExtractor page, discovery's row): one release-notes page with no dated or versioned
+# headings, read as nothing since 2026-11-28. One entry for the whole page, as for the other IBM release notes.
+- url: "https://www.ibm.com/docs/en/spferp/8.2.2?topic=release-notes"
+  split_rule: {"whole": true, "key": "release notes"}
