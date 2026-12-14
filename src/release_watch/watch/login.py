@@ -36,6 +36,8 @@ _HELPERS = r"""
     return h.asElement();
   };
   const click = async (p, selector) => { const el = await p.$(selector); if (!el) return false; await el.click(); return true; };
+  // A real click, or, when an overlay covers the element (Securiti's login, 2026-12-14), a click from inside the page.
+  const press = async el => { try { await el.click(); } catch (e) { await el.evaluate(n => n.click()); } };
 """
 _SETUP = r"""
   await page.setUserAgent(context.ua || (await page.browser().userAgent()).replace('HeadlessChrome', 'Chrome'));
@@ -78,14 +80,15 @@ export default async function ({ page, context }) {
   if (!(await click(page, 'button[type=submit]'))) return stop('continue button');
   await sleep(6000);
   at = 'domain drop-down';
-  const dropdown = await leaf(page, { text: 'Select Domain', exact: true });
+  // The combobox itself: since 2026-12-14 a <div> covers its "Select Domain" label, which no longer takes clicks.
+  const dropdown = (await page.$('[role=combobox]')) || (await leaf(page, { text: 'Select Domain', exact: true }));
   if (!dropdown) return stop('domain drop-down');
-  await dropdown.click();
+  await press(dropdown);
   await sleep(2000);
   at = 'domain option';
   const org = await leaf(page, { text: 'Privaci Demo New (', exact: false });
   if (!org) return stop('domain option');
-  await org.click();
+  await press(org);
   await sleep(1500);
   if (!(await click(page, 'button[type=submit]'))) return stop('continue button');
   await sleep(6000);

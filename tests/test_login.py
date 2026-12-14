@@ -160,3 +160,39 @@ def test_a_script_error_names_the_step_instead_of_failing_the_call(site, tmp_pat
     data = json.loads(out.stdout)["data"]
     assert data["ok"] is False and data["step"].startswith("error at ") and data["step"].endswith("(TypeError)")
     assert "detached" not in data["step"]  # the error's name only, never its message
+
+
+COVERED_PAGE = r"""
+// Securiti 2026-12-14: a <div> covers the "Select Domain" label and the options; the combobox itself takes clicks.
+const covered = () => { throw new Error('Node is covered by <div> at the click point'); };
+const label = { click: async () => covered(), evaluate: async (f) => { label.domClicked = true; } };
+const combo = { click: async () => { combo.clicked = true; } };
+const field = { click: async () => {}, type: async () => {} };
+const page = {
+  setUserAgent: async () => {}, setViewport: async () => {}, goto: async () => {}, url: () => 'https://x/#/login',
+  browser: () => ({ userAgent: async () => 'HeadlessChrome' }), type: async () => {},
+  $: async (sel) => sel === '[role=combobox]' ? combo : field, keyboard: { press: async () => {} },
+  evaluateHandle: async () => ({ asElement: () => label }), frames: () => [],
+};
+globalThis.setTimeout = (f) => f();
+const mod = await import(process.argv[2]);
+const res = await mod.default({ page, context: { user: 'u', pw: 'p' } });
+console.log(JSON.stringify({ step: res.data.step, combo: !!combo.clicked, option: !!label.domClicked }));
+"""
+
+
+def test_securiti_gets_past_a_covered_domain_drop_down(tmp_path):
+    import shutil
+    import subprocess
+
+    from release_watch.watch.login import SECURITI_LOGIN
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+    (tmp_path / "login.mjs").write_text(SECURITI_LOGIN)
+    (tmp_path / "run.mjs").write_text(COVERED_PAGE)
+    out = subprocess.run([node, str(tmp_path / "run.mjs"), str(tmp_path / "login.mjs")], capture_output=True,
+                         text=True, timeout=30)
+    assert out.returncode == 0, out.stderr[-500:]
+    # the fake never leaves #/login, so a script that got through the domain and password steps stops at "signed in"
+    assert json.loads(out.stdout) == {"step": "signed in", "combo": True, "option": True}
