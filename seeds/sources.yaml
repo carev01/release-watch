@@ -1584,6 +1584,11 @@ source_config:
 - url: "https://learn.avepoint.com/recenter/whats-new-in-this-release.html"
   kind: entry_page
   split_rule: {"heading_level": 1, "key_date": true}
+# Configuration & Deployment and EnPower (discovery's rows) had no rule: read as nothing since their 2026-12-07 rewrite
+- url: "https://learn.avepoint.com/configuration-and-deployment/whats-new-in-this-release.html"
+  split_rule: {"heading_level": 1, "key_date": true}
+- url: "https://learn.avepoint.com/enpower/whats-new-in-this-release.html"
+  split_rule: {"heading_level": 1, "key_date": true}
 # --- Securiti Help Center (weekly login visit; tuned from the first visit's snapshots, 2026-11-06) ---
 # Most product pages split at their "## 1.153" version headings on their own; these 8 put "### Release updates -
 # <month>" under each version, which split into look-alike entries. Pinned to the version heading instead.

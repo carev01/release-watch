@@ -20,6 +20,10 @@ LOGIN_TIMEOUT = 280.0  # the slowest Securiti login (about 250 s worst case), un
 _HELPERS = r"""
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const stop = step => ({ data: { ok: false, step }, type: 'application/json' });
+  // A thrown error (a node detached mid-render) would reach Browserless as a bare HTTP 400: each script catches it
+  // and stops at the step it was on, naming only the error's type (its message could quote the page).
+  let at = 'start';
+  const failed = e => stop(`error at ${at} (${(e && e.name) || 'Error'})`);
   const done = async p => {
     const cdp = await p.target().createCDPSession();
     const { cookies } = await cdp.send('Network.getAllCookies');
@@ -32,6 +36,8 @@ _HELPERS = r"""
     return h.asElement();
   };
   const click = async (p, selector) => { const el = await p.$(selector); if (!el) return false; await el.click(); return true; };
+"""
+_SETUP = r"""
   await page.setUserAgent(context.ua || (await page.browser().userAgent()).replace('HeadlessChrome', 'Chrome'));
   await page.setViewport({ width: 1440, height: 900 });
 """
@@ -39,18 +45,22 @@ _HELPERS = r"""
 # AvePoint Learn: the AvePoint Online Services sign-in, then back on learn.avepoint.com (trial 2026-11-05).
 AVEPOINT_LOGIN = r"""
 export default async function ({ page, context }) {
-""" + _HELPERS + r"""
+""" + _HELPERS + "try {" + _SETUP + r"""
+  at = 'login form';
   try { await page.goto('https://learn.avepoint.com/api/auth/aos-sso/commercial?returnUrl=%2F',
                         { waitUntil: 'networkidle2', timeout: 60000 }); } catch (e) {}
   await sleep(3000);
   if (!(await page.$('#account_login_username')) || !(await page.$('#account_login_password'))) return stop('login form');
+  at = 'credentials';
   await page.type('#account_login_username', context.user, { delay: 40 });
   await page.type('#account_login_password', context.pw, { delay: 40 });
   await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 60000 }).catch(() => {}),
                      page.keyboard.press('Enter')]);
   await sleep(5000);
+  at = 'signed in';
   if (!page.url().startsWith('https://learn.avepoint.com/') || /\/login/.test(page.url())) return stop('signed in');
   return await done(page);
+  } catch (e) { return failed(e); }
 }
 """
 
@@ -58,23 +68,28 @@ export default async function ({ page, context }) {
 # control, which signs the browser in to helpcenter.securiti.ai (trial 2026-11-05).
 SECURITI_LOGIN = r"""
 export default async function ({ page, context }) {
-""" + _HELPERS + r"""
+""" + _HELPERS + "try {" + _SETUP + r"""
+  at = 'login form';
   try { await page.goto('https://app.securiti.ai/#/login', { waitUntil: 'networkidle2', timeout: 60000 }); } catch (e) {}
   await sleep(3000);
   if (!(await page.$('#email'))) return stop('login form');
+  at = 'email';
   await page.type('#email', context.user, { delay: 40 });
   if (!(await click(page, 'button[type=submit]'))) return stop('continue button');
   await sleep(6000);
+  at = 'domain drop-down';
   const dropdown = await leaf(page, { text: 'Select Domain', exact: true });
   if (!dropdown) return stop('domain drop-down');
   await dropdown.click();
   await sleep(2000);
+  at = 'domain option';
   const org = await leaf(page, { text: 'Privaci Demo New (', exact: false });
   if (!org) return stop('domain option');
   await org.click();
   await sleep(1500);
   if (!(await click(page, 'button[type=submit]'))) return stop('continue button');
   await sleep(6000);
+  at = 'password field';
   const pw = await page.$('input[type=password]');
   if (!pw) return stop('password field');
   await pw.type(context.pw, { delay: 40 });
@@ -85,6 +100,7 @@ export default async function ({ page, context }) {
   // The top-right "?" (button.c-contextual-help-link) opens the Help Center pane; the sidebar "?" opens a menu
   // instead. The app loads slowly, so wait for the button (waits keep the worst case under LOGIN_TIMEOUT), then for the pane's Document360 frame to show
   // "Open in new tab" (#article-open-new), which opens the signed-in help center in a new window.
+  at = 'help center button';
   let help = null;
   for (let i = 0; i < 30 && !help; i++) {
     help = await page.$('button.c-contextual-help-link');
@@ -94,6 +110,7 @@ export default async function ({ page, context }) {
   await sleep(3000);
   // Up to three clicks, each on a freshly found button: the app re-renders its toolbar while it loads, and a click
   // on the old button is silently lost (the 2026-11-23 visit stopped here; the same steps worked an hour later).
+  at = 'help pane';
   let openNew = null;
   for (let attempt = 0; attempt < 3 && !openNew; attempt++) {
     help = (await page.$('button.c-contextual-help-link')) || help;
@@ -107,6 +124,7 @@ export default async function ({ page, context }) {
     }
   }
   if (!openNew) return stop((await page.$('#document360-widget-iframe')) ? 'help pane' : 'help pane (widget not loaded)');
+  at = 'help center window';
   // Matched by address: the browser already holds other pages (about:blank, Browserless' own).
   const opened = page.browser().waitForTarget(t => t.type() === 'page' &&
       t.url().startsWith('https://helpcenter.securiti.ai/'), { timeout: 30000 }).then(t => t.page()).catch(() => null);
@@ -115,6 +133,7 @@ export default async function ({ page, context }) {
   if (!win) return stop('help center window');
   await sleep(5000);
   return await done(win);
+  } catch (e) { return failed(e); }
 }
 """
 
@@ -195,7 +214,7 @@ async def browser_login(client: httpx.AsyncClient, settings: Settings, site: Log
     except (ValueError, KeyError, TypeError, AttributeError):
         return LoginResult(False, "browserless_bad_payload", [])
     if not ok:
-        return LoginResult(False, f"stopped at {step[:40]}", [])
+        return LoginResult(False, f"stopped at {step[:60]}", [])
     if not cookies:
         return LoginResult(False, "no_cookies", [])
     return LoginResult(True, "", cookies)

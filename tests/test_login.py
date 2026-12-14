@@ -1,6 +1,7 @@
 import json
 
 import httpx
+import pytest
 import respx
 
 from release_watch.config import Settings
@@ -124,3 +125,38 @@ def test_securiti_help_pane_retries_with_a_fresh_button():
     loop = SECURITI_LOGIN.split("for (let attempt = 0; attempt < 3", 1)
     assert len(loop) == 2
     assert "page.$('button.c-contextual-help-link')" in loop[1].split("if (!openNew)", 1)[0]
+
+
+FAKE_PAGE = r"""
+// A page where every element is found but typing throws, as a detached node does mid-render.
+const el = { click: async () => {}, type: async () => { throw new TypeError('detached'); } };
+const page = {
+  setUserAgent: async () => {}, setViewport: async () => {}, goto: async () => {}, url: () => 'https://x/#/login',
+  browser: () => ({ userAgent: async () => 'HeadlessChrome' }), $: async () => el,
+  type: async () => { throw new TypeError('detached'); }, keyboard: { press: async () => {} },
+  evaluateHandle: async () => ({ asElement: () => el }), frames: () => [],
+};
+globalThis.setTimeout = (f) => f();  // no real waiting
+const mod = await import(process.argv[2]);
+console.log(JSON.stringify(await mod.default({ page, context: { user: 'u', pw: 'p' } })));
+"""
+
+
+@pytest.mark.parametrize("site", ["AVEPOINT", "SECURITI"])
+def test_a_script_error_names_the_step_instead_of_failing_the_call(site, tmp_path):
+    """Browserless answers a thrown error with HTTP 400 and no step (Securiti, 2026-12-14): the script catches it."""
+    import shutil
+    import subprocess
+
+    from release_watch.watch import login as login_mod
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+    script, runner = tmp_path / "login.mjs", tmp_path / "run.mjs"
+    script.write_text(getattr(login_mod, f"{site}_LOGIN"))
+    runner.write_text(FAKE_PAGE)
+    out = subprocess.run([node, str(runner), str(script)], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr[-500:]
+    data = json.loads(out.stdout)["data"]
+    assert data["ok"] is False and data["step"].startswith("error at ") and data["step"].endswith("(TypeError)")
+    assert "detached" not in data["step"]  # the error's name only, never its message
