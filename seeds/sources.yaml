@@ -1686,3 +1686,10 @@ source_config:
   # The pin moved here from the 8.2.1 page: its guessed successor "release-notes-822" does not exist in 8.2.2 (IBM
   # redirects a missing topic to the version's documentation index, watched by mistake 2026-11-03 to 2026-12-14).
   follow: {"pin": {"version": "8.2.2", "signal": "https://www.ibm.com/docs/api/v1/product/storage-protect?lang=en", "successor": "https://www.ibm.com/docs/en/spferp/{version}?topic=release-notes"}}
+
+# Axcient x360Cloud (a DocExtractor page, discovery's row): until 2026-12-17 the page carried the latest release inline;
+# from 2026-12-18 it only links one page per version under x360Cloud_Release_Notes_<year>/ (newest 4.25), as
+# x360Recover does. Each version page is one entry.
+- url: "https://docs.connectwise.com/x360Cloud/release_notes"
+  kind: index_page
+  follow: {"mode": "entry", "child_selector": ".mt-content-container", "pick": {"type": "links", "href_regex": "/x360Cloud_Release_Notes_\\d{4}/[^/]+$"}}
