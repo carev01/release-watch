@@ -1268,7 +1268,8 @@ source_config:
   selector: "article"
   split_rule: {"whole": true, "key": "flex appliances 8.0 netbackup 10.4.0.1 application release notes"}
 # 1 entries, newest "about netbackup 11.2.0.1"; chapter ToC page as one entry; no pin possible (doc IDs in URL change per version)
-- url: "https://docs.cohesity.com/docs/netbackup/11.2.0.1/103228346-173151032-0"
+# DocExtractor moved this page to 11.3 on 2026-12-17 and discovery followed it; the row keeps its 11.2.0.1 key.
+- url: "https://docs.cohesity.com/docs/netbackup/11.3/103228346-174078045-0"
   selector: "article"
   split_rule: {"whole": true, "key": "about netbackup 11.2.0.1"}
 # 1 entries, newest "it analytics 11.8 introduction"; chapter ToC page as one entry; no pin possible (doc IDs in URL change per version)
