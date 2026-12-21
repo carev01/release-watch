@@ -51,7 +51,7 @@ def test_pages_the_vendor_blocks_are_listed_apart_with_their_next_try(session_fa
         s.add(FetchAttempt(source_id=b.id, outcome="suspect", detail="no_entries", fetched_at=today))
         s.commit()
         h = compute_health(s, NOW)
-    assert h.blocked == ["V: a (refused since Fri 30 Oct; tried weekly, next Wed 11 Nov)"]
+    assert h.blocked == ["V: a (last read Fri 30 Oct; tried weekly, next Wed 11 Nov)"]
     assert h.broken == ["V: b"]
     assert h.suspect == ["V: b (no_entries)"]
 

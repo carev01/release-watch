@@ -97,7 +97,7 @@ def compute_health(s, now: datetime) -> Health:
     last = last_attempts(s, watched)
     blocked = {w.id for w in watched if is_blocked(w, last.get(w.id))}
     h.broken = [_label(w) for w in watched if w.suspect_streak >= BROKEN_STREAK and w.id not in blocked]
-    h.blocked = [_label(w, f"refused since {_day(w.last_ok_at) if w.last_ok_at else 'the first read'}; "
+    h.blocked = [_label(w, f"last read {_day(w.last_ok_at) if w.last_ok_at else 'never'}; "
                            f"tried weekly, next {_day(next_try(last[w.id]))}")
                  for w in watched if w.id in blocked]
     h.weekly_login = _weekly_login(s, now)
