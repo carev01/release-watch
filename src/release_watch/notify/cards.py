@@ -118,7 +118,8 @@ def summary_card(health, versions: list[tuple[str, list[str]]], counts: dict[str
 
     h = [f"Checked {health.checked} of {health.total} sources"]
     for label, items in (("Failed today", health.failed), ("Suspect today", health.suspect),
-                         ("Broken (3+ suspect days)", health.broken), ("Gone", health.gone_new)):
+                         ("Broken (3+ suspect days)", health.broken), ("Blocked by the vendor", health.blocked),
+                         ("Gone", health.gone_new)):
         if items:
             h.append(f"{label}:\n" + "\n".join(f"- {i}" for i in _capped(items)))
     if health.weekly_login:

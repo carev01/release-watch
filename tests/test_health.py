@@ -41,6 +41,21 @@ def test_broken_after_three_suspect_days(session_factory):
         assert compute_health(s, NOW).broken == ["V: a"]
 
 
+def test_pages_the_vendor_blocks_are_listed_apart_with_their_next_try(session_factory):
+    with session_factory() as s:
+        a = src(s, "https://x.com/a", suspect_streak=5, last_ok_at=datetime(2026, 10, 30, 9, tzinfo=UTC))
+        b = src(s, "https://x.com/b", suspect_streak=3)
+        watch_run(s, NOW - timedelta(hours=2))
+        today = NOW - timedelta(hours=1, minutes=50)
+        s.add(FetchAttempt(source_id=a.id, outcome="suspect", http_status=403, detail="forbidden", fetched_at=today))
+        s.add(FetchAttempt(source_id=b.id, outcome="suspect", detail="no_entries", fetched_at=today))
+        s.commit()
+        h = compute_health(s, NOW)
+    assert h.blocked == ["V: a (refused since Fri 30 Oct; tried weekly, next Wed 11 Nov)"]
+    assert h.broken == ["V: b"]
+    assert h.suspect == ["V: b (no_entries)"]
+
+
 def login_run(s, started, counts=None, status="ok"):
     s.add(JobRun(job="watch-login", started_at=started, finished_at=started + timedelta(minutes=30), status=status,
                  counts=counts or {}))

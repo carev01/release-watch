@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 
 from release_watch.models import CatalogProduct, CatalogSource, Entry, EntryEvent, FetchAttempt, Snapshot, WatchedSource
 from release_watch.urls import host_of, normalize_url
+from release_watch.watch.blocked import is_blocked, last_attempts, retry_due
 from release_watch.watch.compare import Changes, Known, compare, gate, page_suspect, readable_diff, reformatted
 from release_watch.watch.extract import body_hash, extract_markdown
 from release_watch.watch.readers import ReadResult, read_source
@@ -97,6 +98,13 @@ async def run_watch(session_factory, fetcher, llm, *, confirm_delay: float, now:
         sources = [src for src in s.scalars(query)
                    if (not login_run or host_of(src.url) in login_hosts)
                    and (not only or only.lower() in src.url.lower() or only.lower() in src.vendor_name.lower())]
+        blocked = 0
+        if not login_run and not only:  # a page the vendor keeps refusing is tried once a week
+            last = last_attempts(s, sources)
+            at = now()
+            waiting = {src.id for src in sources
+                       if is_blocked(src, last.get(src.id)) and not retry_due(last[src.id], at)}
+            sources, blocked = [src for src in sources if src.id not in waiting], len(waiting)
         states = {src.id: _load_state(s, src.id) for src in sources}
 
     gate_sem = asyncio.Semaphore(MAX_PARALLEL)
@@ -112,7 +120,7 @@ async def run_watch(session_factory, fetcher, llm, *, confirm_delay: float, now:
     results = await asyncio.gather(*(read(src) for src in sources))
     counts = dict.fromkeys(("sources", "baseline", "same", "changed", "suspect", "error", "gone",
                             "events_queued", "events_needs_look"), 0)
-    counts["sources"] = len(sources)
+    counts["sources"], counts["blocked"] = len(sources), blocked
 
     if dry_run:
         counts = {"sources": len(sources), "ok": 0, "suspect": 0, "error": 0, "gone": 0}

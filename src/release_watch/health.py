@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 
 from release_watch.models import CatalogVendor, EntryEvent, FetchAttempt, JobRun, WatchedSource
 from release_watch.tiers import tier_of
+from release_watch.watch.blocked import is_blocked, last_attempts, next_try
 
 PUBLIC_ONLY = ["Rubrik", "Cohesity"]
 BROKEN_STREAK = 3
@@ -22,6 +23,7 @@ class Health:
     failed: list[str] = field(default_factory=list)
     suspect: list[str] = field(default_factory=list)
     broken: list[str] = field(default_factory=list)
+    blocked: list[str] = field(default_factory=list)  # refused by the vendor's firewall: tried weekly
     gone_new: list[str] = field(default_factory=list)
     weekly_login: str = ""
     public_only: list[str] = field(default_factory=lambda: list(PUBLIC_ONLY))
@@ -36,6 +38,10 @@ class Health:
 def _label(src: WatchedSource, detail: str | None = None) -> str:
     text = f"{src.vendor_name}: {src.title or src.url}"
     return f"{text} ({detail})" if detail else text
+
+
+def _day(at: datetime) -> str:
+    return f"{at:%a %d %b}"
 
 
 def _mark_stale_jobs(s, now) -> list[str]:
@@ -88,7 +94,12 @@ def compute_health(s, now: datetime) -> Health:
     # Sources added or accepted during or after the run are checked from the next run on.
     h.total = sum(1 for w in watched
                   if last_watch is None or max(w.created_at, w.decided_at or w.created_at) <= last_watch.started_at)
-    h.broken = [_label(w) for w in watched if w.suspect_streak >= BROKEN_STREAK]
+    last = last_attempts(s, watched)
+    blocked = {w.id for w in watched if is_blocked(w, last.get(w.id))}
+    h.broken = [_label(w) for w in watched if w.suspect_streak >= BROKEN_STREAK and w.id not in blocked]
+    h.blocked = [_label(w, f"refused since {_day(w.last_ok_at) if w.last_ok_at else 'the first read'}; "
+                           f"tried weekly, next {_day(next_try(last[w.id]))}")
+                 for w in watched if w.id in blocked]
     h.weekly_login = _weekly_login(s, now)
 
     if last_watch is not None:
@@ -102,7 +113,8 @@ def compute_health(s, now: datetime) -> Health:
         h.checked = sum(1 for a in latest.values() if a.outcome != "error")
         ordered = sorted(latest.values(), key=lambda a: _label(by_id[a.source_id]))
         h.failed = [_label(by_id[a.source_id], a.detail) for a in ordered if a.outcome == "error"]
-        h.suspect = [_label(by_id[a.source_id], a.detail) for a in ordered if a.outcome == "suspect"]
+        h.suspect = [_label(by_id[a.source_id], a.detail) for a in ordered
+                     if a.outcome == "suspect" and a.source_id not in blocked]
     h.last_watch_ok = s.scalar(select(func.max(JobRun.finished_at)).where(JobRun.job == "watch", JobRun.status == "ok"))
 
     last_digest = s.scalar(select(func.max(JobRun.started_at)).where(JobRun.job == "digest", JobRun.status == "ok"))

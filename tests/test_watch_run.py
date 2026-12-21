@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 
@@ -707,3 +707,51 @@ async def test_new_entry_with_nothing_in_it_is_logged_not_sent(session_factory):
     await run(session_factory, ScriptedFetcher({URL: html_page(URL, DAY2)}), llm=llm)
     [ev] = events(session_factory)
     assert (ev.status, ev.reason) == ("dismissed", "no_content")
+
+
+def add_refused(sf, last_try, streak=3, detail="forbidden"):
+    """A page the vendor's firewall has refused (HTTP 403) on `streak` runs in a row, last on `last_try`."""
+    sid = add_source(sf, suspect_streak=streak)
+    with sf() as s:
+        s.add(FetchAttempt(source_id=sid, outcome="suspect", http_status=403, detail=detail, fetched_at=last_try))
+        s.commit()
+    return sid
+
+
+async def test_page_the_vendor_blocks_is_not_read_again_within_the_week(session_factory):
+    add_refused(session_factory, NOW_DT - timedelta(days=6))
+    fetcher = ScriptedFetcher({URL: html_page(URL, DAY1)})
+    counts = await run(session_factory, fetcher, now=lambda: NOW_DT)
+    assert fetcher.calls == [] and counts["sources"] == 0 and counts["blocked"] == 1
+
+
+async def test_page_the_vendor_blocks_is_tried_again_after_a_week_and_back_to_daily_once_read(session_factory):
+    sid = add_refused(session_factory, NOW_DT - timedelta(days=6, hours=23, minutes=58))  # last week's run
+    fetcher = ScriptedFetcher({URL: html_page(URL, DAY1)})
+    await run(session_factory, fetcher, now=lambda: NOW_DT)
+    assert fetcher.calls == [URL]
+    with session_factory() as s:
+        assert s.get(WatchedSource, sid).suspect_streak == 0
+
+
+async def test_page_refused_on_fewer_than_three_runs_is_still_read_daily(session_factory):
+    add_refused(session_factory, NOW_DT - timedelta(days=1), streak=2)
+    add_refused(session_factory, NOW_DT - timedelta(days=1), detail="no_entries", url="https://x.com/other") \
+        if False else None
+    fetcher = ScriptedFetcher({URL: html_page(URL, DAY1)})
+    await run(session_factory, fetcher, now=lambda: NOW_DT)
+    assert fetcher.calls == [URL]
+
+
+async def test_page_broken_for_another_reason_is_still_read_daily(session_factory):
+    add_refused(session_factory, NOW_DT - timedelta(days=1), streak=5, detail="no_entries")
+    fetcher = ScriptedFetcher({URL: html_page(URL, DAY1)})
+    await run(session_factory, fetcher, now=lambda: NOW_DT)
+    assert fetcher.calls == [URL]
+
+
+async def test_a_run_for_one_page_reads_it_even_when_blocked(session_factory):
+    add_refused(session_factory, NOW_DT - timedelta(days=1))
+    fetcher = ScriptedFetcher({URL: html_page(URL, DAY1)})
+    await run(session_factory, fetcher, now=lambda: NOW_DT, only="x.com")
+    assert fetcher.calls == [URL]
