@@ -50,6 +50,16 @@ def test_login_in_original_url_not_flagged():
 
 
 @respx.mock
+async def test_n_able_status_feed_is_read_as_curl():
+    """WordPress.com challenges a client that claims to be Chrome and doesn't run its script; curl gets the feed."""
+    url = "https://status.n-able.com/category/cove-data-protection/cove-data-protection-release-notes/feed/"
+    feed = respx.get(url).mock(return_value=httpx.Response(200, text="x" * 5000))
+    async with Fetcher(settings(), policies=fast_policies()) as f:
+        await f.fetch(url)
+    assert feed.calls[0].request.headers["User-Agent"] == "curl/8.5.0"
+
+
+@respx.mock
 async def test_ibm_uses_curl_ua():
     ibm = respx.get("https://www.ibm.com/docs/x").mock(return_value=httpx.Response(200, text="x" * 5000))
     other = respx.get("https://example.com/").mock(return_value=httpx.Response(200, text="x" * 5000))
