@@ -343,12 +343,12 @@ watched_sources:
     so the extractor must keep data-items. backupexec.com is now a 2-page Cognizant handover site that never changes.'
 - vendor: Arctera
   product: System Recovery
-  url: https://docs.backupexec.com/us/en/sr-userdocs/release-notes/all-platforms/arctera-system-recovery-24-readme.html
+  url: https://docs.backupexec.com/us/en/sr-userdocs/release-notes/all-platforms/arctera-system-recovery-readme.html
   kind: index_page
   selector: null
   title: System Recovery readme index (all versions)
-  notes: 'Same data-items JSON; newest v24.1. The node name contains "24", so a v25 may get a sibling listed at
-    /us/en/sr-userdocs/release-notes/all-platforms.html.'
+  notes: 'Same data-items JSON; newest v24.1. Arctera renamed the node from arctera-system-recovery-24-readme to
+    arctera-system-recovery-readme on 2026-12-22 (same versions under it), so a v25 should land here.'
 - vendor: Dell
   product: PowerProtect Data Manager
   url: https://www.dell.com/support/kbdoc/en-us/000196987/dell-powerprotect-data-manager-info-hub-product-documents-and-information
@@ -1162,13 +1162,13 @@ source_config:
 - url: https://docs.backupexec.com/us/en/backupexec-userdocs/release-notes/all-platforms/backup-exec-readme.html
   kind: index_page
   follow: {pick: {type: versions, raw: true, regex: "backup-exec-readme/(\\d+-\\d+)/"}}
-- url: https://docs.backupexec.com/us/en/sr-userdocs/release-notes/all-platforms/arctera-system-recovery-24-readme.html
+- url: https://docs.backupexec.com/us/en/sr-userdocs/release-notes/all-platforms/arctera-system-recovery-readme.html
   kind: index_page
-  follow: {pick: {type: versions, raw: true, regex: "arctera-system-recovery-24-readme/(\\d+-\\d+)/"}}
+  follow: {pick: {type: versions, raw: true, regex: "arctera-system-recovery-readme/(\\d+-\\d+)/"}}
 - url: https://docs.backupexec.com/us/en/backupexec-userdocs/release-notes/all-platforms/backup-exec-readme/25-1/backup-exec-251-readme.html
   follow: {pin: {version: "25-1", signal: "https://docs.backupexec.com/us/en/backupexec-userdocs/release-notes/all-platforms/backup-exec-readme.html", successor: "https://docs.backupexec.com/us/en/backupexec-userdocs/release-notes/all-platforms/backup-exec-readme/{version}/backup-exec-{version_compact}-readme.html"}}
-- url: https://docs.backupexec.com/us/en/sr-userdocs/release-notes/all-platforms/arctera-system-recovery-24-readme/24-1/arcteratm-system-recovery-24-1-readme.html
-  follow: {pin: {version: "24-1", signal: "https://docs.backupexec.com/us/en/sr-userdocs/release-notes/all-platforms/arctera-system-recovery-24-readme.html", successor: "https://docs.backupexec.com/us/en/sr-userdocs/release-notes/all-platforms/arctera-system-recovery-24-readme/{version}/arcteratm-system-recovery-{version}-readme.html"}}
+- url: https://docs.backupexec.com/us/en/sr-userdocs/release-notes/all-platforms/arctera-system-recovery-readme/24-1/arcteratm-system-recovery-24-1-readme.html
+  follow: {pin: {version: "24-1", signal: "https://docs.backupexec.com/us/en/sr-userdocs/release-notes/all-platforms/arctera-system-recovery-readme.html", successor: "https://docs.backupexec.com/us/en/sr-userdocs/release-notes/all-platforms/arctera-system-recovery-readme/{version}/arcteratm-system-recovery-{version}-readme.html"}}
 # --- Datto, Spanning, Unitrends, Arcserve, Cohesity, CloudCasa, GRAX, Flosum, Nakivo, Druva, Barracuda, Portworx, Keepit (verified live 2026-11-03) ---
 # 11 entries, newest "Device Version 5.7.9 - August 6, 2026"
 - url: "https://continuity.datto.com/help/Content/kb/DBMA/DBMA-DeviceReleaseNotes.htm"
