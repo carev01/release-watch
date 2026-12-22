@@ -268,14 +268,13 @@ watched_sources:
     = 37443092719127, 2025, 2024). Newest = first item: "NinjaOne SaaS Backup Release Notes: September 2026" (2026-10-06).'
 - vendor: Zerto
   product: Zerto
-  url: https://help-be.zerto.com/api/categories
+  url: https://support.hpe.com/hpesc/public/api/document/RN.HTML.10.10_en_us/productVersion
   kind: index_page
   selector: null
-  title: Zerto Release Notes category (Zoomin backend JSON)
-  notes: 'Owner: track https://help.zerto.com/category/ReleaseNotes and the linked pages for the newest version. That page is
-    JS-only, so this is its backend JSON. Node id=ReleaseNotes, subLinks lowest position = newest version (RN.HTML.10.9). Then
-    GET https://help-be.zerto.com/api/bundle/RN.HTML.10.9/toc?language=enus, first childEntries = newest (10.9.10). Rewrite
-    help-be to help.zerto.com for links.'
+  title: Zerto Release Notes (HPE Support Center, all versions)
+  notes: 'help.zerto.com moved to HPE Support Center on 2026-12-21 (its backend answers "Client was decommissioned"). HPE''s doc
+    pages are script-built, so this is their JSON: productVersion on any release-notes document lists every version, newest
+    first; {docId}/toc lists that document''s pages (one per point release); {docId}?page= is a page''s HTML.'
 - vendor: Acronis
   product: Cyber Protect Cloud
   url: https://dl.acronis.com/u/baas/rn/agent/en-US/AcronisCyberProtectionAgent_relnotes.htm
@@ -1438,15 +1437,18 @@ source_config:
   selector: "article.md-content__inner"
   split_rule: {whole: true}
 
-# 2 children from bundle RN.HTML.10.9 (newest version by lowest position), first "Release Notes for HPE Zerto Software 10.9.10", then 10.9.01;
-# child = help-be page HTML (plain HTTP), .content-body holds the full text (What's New, Resolved Issues, Known Issues). No url_rewrite: help.zerto.com is JS-only
-- url: "https://help-be.zerto.com/api/categories"
+# productVersion -> newest document's toc -> one entry per release ("Release Notes for HPE Zerto 10.10"). Entries link to the
+# public docDisplay page; their text is read from the API, as docDisplay itself is built by script.
+- url: "https://support.hpe.com/hpesc/public/api/document/RN.HTML.10.10_en_us/productVersion"
   follow:
     mode: entry
-    pick: {type: json, items: "*.children[id=ReleaseNotes].subLinks", order_by: position, order: asc, title: linkText, capture: {field: route, regex: "/bundle/([^/]+)/"}, url_template: "https://help-be.zerto.com/api/bundle/{_1}/toc?language=enus"}
+    pick: {type: json, title: productVersion, url_template: "https://support.hpe.com/hpesc/public/api/document/{docId}/toc"}
     newest: first
-    then: {pick: {type: json, items: "*.childEntries", url: url, title: title}}
-    child_selector: ".content-body"
+    then:
+      pick: {type: json, url: topicLink, title: topicName}
+      url_rewrite: [["/api/document/", "/docDisplay?docId="], ["/render?page=", "&page="]]
+    fetch_rewrite: [["/docDisplay?docId=", "/api/document/"], ["&page=", "?page="]]
+    child_selector: "main"
 
 # login wall: 302 to app.securiti.ai/#/?redirectToDoc=/release-notes (JS app login)
 - url: "https://docs.securiti.ai/release-notes"

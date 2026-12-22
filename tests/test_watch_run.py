@@ -1,8 +1,10 @@
+import json
 import uuid
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 
+from release_watch.fetch import FetchResult
 from release_watch.llm import LLMError
 from release_watch.models import CatalogProduct, CatalogSource, Entry, EntryEvent, FetchAttempt, Snapshot, WatchedSource
 from release_watch.watch.run import run_watch
@@ -755,3 +757,54 @@ async def test_a_run_for_one_page_reads_it_even_when_blocked(session_factory):
     fetcher = ScriptedFetcher({URL: html_page(URL, DAY1)})
     await run(session_factory, fetcher, now=lambda: NOW_DT, only="x.com")
     assert fetcher.calls == [URL]
+
+
+HPE = "https://support.hpe.com/hpesc/public/"
+HPE_API = HPE + "api/document/"
+HPE_FOLLOW = {
+    "mode": "entry",
+    "pick": {"type": "json", "url_template": HPE_API + "{docId}/toc", "title": "productVersion"},
+    "then": {"pick": {"type": "json", "url": "topicLink", "title": "topicName"},
+             "url_rewrite": [["/api/document/", "/docDisplay?docId="], ["/render?page=", "&page="]]},
+    "fetch_rewrite": [["/docDisplay?docId=", "/api/document/"], ["&page=", "?page="]],
+    "child_selector": "main",
+}
+
+
+def hpe_site(*docs):
+    """HPE Support Center's document API: versions newest first, each with its own list of pages."""
+    def reply(url, data):
+        text = json.dumps(data)
+        return FetchResult(url, url, 200, "application/json", text, len(text), "ok", "")
+    script = {URL: reply(URL, [{"docId": doc, "productVersion": doc} for doc, _ in docs])}
+    for doc, pages in docs:
+        script[f"{HPE_API}{doc}/toc"] = reply(f"{HPE_API}{doc}/toc", [
+            {"topicName": title, "topicLink": f"{HPE_API}{doc}/render?page={page}"} for page, title in pages])
+        for page, title in pages:
+            url = f"{HPE_API}{doc}?page={page}"
+            script[url] = html_page(url, f"<h1>{title}</h1><p>Notes of {title}.</p>")
+    return ScriptedFetcher(script)
+
+
+ZERTO_9 = ("RN.10.9", [(f"rn_10_9_{n}.html", f"Zerto 10.9.{n}") for n in (60, 50, 40, 30, 20, 10)])
+ZERTO_10 = ("RN.10.10", [("rn_10_10.html", "Zerto 10.10")])
+
+
+async def test_a_new_versions_short_page_list_is_not_a_shrunk_page(session_factory):
+    add_source(session_factory, kind="index_page", follow=HPE_FOLLOW)
+    await run(session_factory, hpe_site(ZERTO_9))
+    counts = await run(session_factory, hpe_site(ZERTO_10, ZERTO_9))
+    assert (counts["suspect"], counts["error"], counts["events_queued"]) == (0, 0, 1)
+    [ev] = events(session_factory)
+    assert (ev.kind, ev.status, ev.heading) == ("new", "queued", "Zerto 10.10")
+
+
+async def test_a_page_read_through_an_api_is_linked_at_its_public_address(session_factory):
+    sid = add_source(session_factory, kind="index_page", follow=HPE_FOLLOW)
+    await run(session_factory, hpe_site(ZERTO_9))
+    await run(session_factory, hpe_site(ZERTO_10, ZERTO_9))
+    [ev] = events(session_factory)
+    assert ev.url == HPE + "docDisplay?docId=RN.10.10&page=rn_10_10.html"
+    assert "Notes of Zerto 10.10." in ev.body
+    with session_factory() as s:
+        assert s.get(WatchedSource, sid).latest_page["url"] == ev.url

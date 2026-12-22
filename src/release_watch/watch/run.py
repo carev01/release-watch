@@ -16,7 +16,7 @@ from release_watch.watch.compare import Changes, Known, compare, gate, page_susp
 from release_watch.watch.extract import body_hash, extract_markdown
 from release_watch.watch.readers import ReadResult, read_source
 from release_watch.watch.retire import retire_older_versions
-from release_watch.watch.rules import newer_than_tracked, same_version_line, version_tuple
+from release_watch.watch.rules import newer_than_tracked, rewrite, same_version_line, version_tuple
 from release_watch.watch.split import DATE_RE, heading_version, own_release
 from release_watch.watch.split import Entry as SplitEntry
 from release_watch.watch.successor import on_successor_baseline, propose_successors
@@ -56,6 +56,9 @@ def _load_state(s, source_id) -> _State:
     prev_size = s.scalar(select(FetchAttempt.bytes).where(FetchAttempt.source_id == source_id,
                                                           FetchAttempt.outcome.in_(OK_OUTCOMES))
                          .order_by(FetchAttempt.fetched_at.desc()).limit(1)) if rows else None
+    # A list reached through another ("then") is the newest version's own: a new version's starts short.
+    if "then" in (s.scalar(select(WatchedSource.follow).where(WatchedSource.id == source_id)) or {}):
+        prev_size = None
     return _State([Known(r.key, r.body_hash, r.body, r.pending_hash, r.pending_since) for r in rows], prev_size,
                   sum(1 for r in rows if r.removed_at is None))
 
@@ -358,11 +361,12 @@ def _newest(entries: list):
 
 
 async def _release_text(fetcher, src, entry) -> str:
-    """A release page's own notes (its sub-pages joined), without older releases it repeats; "" if unread."""
-    bodies = []
+    """A release page's own notes (its sub-pages joined), without older releases it repeats; "" if unread.
+    `fetch_rewrite` turns the page's public address into the one its text is read from (a script-built page's API)."""
+    follow, bodies = src.follow or {}, []
     for page_url in (entry.url, *entry.parts):
-        child = await fetcher.fetch(page_url)
-        text = extract_markdown(child.text, page_url, (src.follow or {}).get("child_selector")) \
+        child = await fetcher.fetch(rewrite(page_url, follow.get("fetch_rewrite", [])))
+        text = extract_markdown(child.text, page_url, follow.get("child_selector")) \
             if child.outcome == "ok" else ""
         if not text:
             return ""

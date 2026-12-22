@@ -2,6 +2,7 @@
 
 A rule is plain JSON stored on the source (`follow`), so a new vendor quirk is a seed entry, not code:
   {"pick": {...}, "newest": "first" | "max_number", "then": {<nested rule>}, "url_rewrite": [[from, to]]}
+In entry mode, "fetch_rewrite": [[from, to]] gives the address a child's text is read from, when it isn't the public one.
 Pick types: links, sitemap, json, versions (see pick_children).
 """
 
@@ -174,7 +175,7 @@ def newest(kids: list[Child], how: str = "first") -> Child:
     return kids[0]
 
 
-def _rewrite(url: str, rewrites: list) -> str:
+def rewrite(url: str, rewrites: list) -> str:
     for old, new in rewrites:
         url = url.replace(old, new)
     return url
@@ -277,7 +278,7 @@ async def children(fetcher, url: str, follow: dict):
     if follow.get("then") and kids:
         return await children(fetcher, newest(kids, follow.get("newest", "first")).url, follow["then"])
     rewrites = follow.get("url_rewrite", [])
-    return result, [Child(_rewrite(k.url, rewrites), k.title, k.number, k.parts) for k in kids]
+    return result, [Child(rewrite(k.url, rewrites), k.title, k.number, k.parts) for k in kids]
 
 
 def _parse_date(value) -> datetime | None:
