@@ -14,6 +14,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from release_watch.docextractor import DocExtractorError
+from release_watch.fetch import FetchResult
 from release_watch.models import (
     CatalogProduct,
     CatalogSource,
@@ -159,13 +160,49 @@ def _follow_docextractor_move(session: Session, row: WatchedSource) -> None:
         ev.status, ev.dedupe_key = "dismissed", None
 
 
-def upsert_proposals(session: Session, proposals: list[Proposal]) -> dict[str, int]:
-    counts = {"new": 0, "existing": 0, "moved": 0, "skipped_rejected": 0, "conflict": 0}
+def _ambiguous(proposals: list[Proposal]) -> set:
+    """Two TOC branches titled alike in one source can't be told apart by title; match those by URL only."""
+    seen = Counter((p.de_source_id, p.reason, p.title) for p in proposals if not p.de_article_id)
+    return {k for k, n in seen.items() if n > 1}
+
+
+async def check_moves(session: Session, fetcher, proposals: list[Proposal]) -> dict[str, FetchResult]:
+    """One read of each address DocExtractor would move a watched (or gone) page to, by URL key. Login pages are
+    left out: a signed-out read says nothing about them."""
+    ambiguous = _ambiguous(proposals)
+    checked: dict[str, FetchResult] = {}
+    for p in proposals:
+        key = normalize_url(p.url)
+        row = _same_proposal(session, p, ambiguous)
+        if row and row.url_key != key and row.state in ("active", "gone") and not row.login_walled and key not in checked:
+            checked[key] = await fetcher.fetch(p.url)
+    return checked
+
+
+def _dead_address_line(session: Session, row: WatchedSource, p: Proposal, result: FetchResult) -> None:
+    """DocExtractor reads this page at an address that is gone, while the watch reads it at a working one: the
+    owner gets one line with both."""
+    dedupe = f"docextractor:{row.id}:gone:{normalize_url(p.url)}"
+    if session.scalar(select(EntryEvent.id).where(EntryEvent.dedupe_key == dedupe)):
+        return
+    source = session.get(CatalogSource, row.de_source_id) if row.de_source_id else None
+    status = f" (HTTP {result.status})" if result.status else ""
+    session.add(EntryEvent(
+        source_id=row.id, kind="moved", product_de_id=row.product_de_id, url=row.url, dedupe_key=dedupe,
+        heading=f"{source.name if source else row.title or row.vendor_name}: the release-notes page "
+                f"[{p.url}]({p.url}) is gone{status}; it is now at [{row.url}]({row.url})",
+        status="queued", reason="docextractor_gone"))
+
+
+def upsert_proposals(session: Session, proposals: list[Proposal],
+                     checked: dict[str, FetchResult] | None = None) -> dict[str, int]:
+    """`checked` (from check_moves) keeps a watched page off a dead address, and brings a gone page back once
+    DocExtractor names an address that reads."""
+    checked = checked or {}
+    counts = {"new": 0, "existing": 0, "moved": 0, "dead": 0, "skipped_rejected": 0, "conflict": 0}
     walled = {str(s.de_id) for s in session.scalars(
         select(CatalogSource).where(CatalogSource.auth_realm_id.is_not(None)))}
-    # Two TOC branches titled alike in one source can't be told apart by title; match those by URL only.
-    seen = Counter((p.de_source_id, p.reason, p.title) for p in proposals if not p.de_article_id)
-    ambiguous = {k for k, n in seen.items() if n > 1}
+    ambiguous = _ambiguous(proposals)
     for p in proposals:
         key = normalize_url(p.url)
         at_key = session.scalars(select(WatchedSource).where(WatchedSource.url_key == key)).first()
@@ -174,6 +211,16 @@ def upsert_proposals(session: Session, proposals: list[Proposal]) -> dict[str, i
             if at_key:  # another row already owns the new URL; leave both as they are
                 counts["conflict"] += 1
                 continue
+            result = checked.get(key)
+            if row.state == "active" and result and result.outcome == "gone":
+                _dead_address_line(session, row, p, result)
+                counts["dead"] += 1
+                continue
+            if row.state == "gone":
+                if not (result and result.outcome == "ok"):
+                    counts["dead"] += 1
+                    continue
+                row.state = "active"
             row.url, row.url_key = p.url, key
             if row.state == "active":
                 _follow_docextractor_move(session, row)

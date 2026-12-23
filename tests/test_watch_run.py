@@ -410,6 +410,29 @@ async def test_docextractor_page_gone_queues_an_update_line(session_factory):
                           "is gone (HTTP 404)")
 
 
+async def test_docextractor_source_whose_own_address_is_gone_queues_an_update_line(session_factory):
+    gone = ScriptedFetcher({URL: html_page(URL, "", status=404, outcome="gone", reason="http_404")})
+    sid = docextractor_source(session_factory)
+    with session_factory() as s:  # a whole source, not one of its articles
+        row = s.get(WatchedSource, sid)
+        row.de_article_id = None
+        s.get(CatalogSource, row.de_source_id).base_url = URL
+        s.commit()
+    await run(session_factory, gone)
+    [ev] = events(session_factory)
+    assert (ev.kind, ev.status, ev.reason) == ("moved", "queued", "docextractor_gone")
+
+
+async def test_gone_page_at_another_address_than_docextractors_queues_no_line(session_factory):
+    sid = docextractor_source(session_factory)
+    with session_factory() as s:
+        s.get(WatchedSource, sid).de_article_id = None
+        s.commit()
+    await run(session_factory, ScriptedFetcher({URL: html_page(URL, "", status=404, outcome="gone",
+                                                                reason="http_404")}))
+    assert events(session_factory) == []
+
+
 async def test_redirect_of_a_page_docextractor_does_not_extract_is_silent(session_factory):
     add_source(session_factory)
     await run(session_factory, ScriptedFetcher({URL: redirected(URL, "https://x.com/new-rn")}))

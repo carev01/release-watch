@@ -521,9 +521,12 @@ def _titled_version(sf, src, new: list, mode: str) -> list[EntryEvent]:
 
 
 def _docextractor_moved(s, row, result: ReadResult) -> None:
-    """A page DocExtractor extracts (one of its articles) now redirects elsewhere or is gone: DocExtractor
-    needs the new URL. One line per new address; pages only the watch reads are its own business."""
-    if row.de_article_id is None:
+    """A page DocExtractor extracts (one of its articles) now redirects elsewhere or is gone, or a source's own
+    base URL is gone: DocExtractor needs the new URL. One line per new address; pages only the watch reads are
+    its own business."""
+    source = s.get(CatalogSource, row.de_source_id) if row.de_source_id else None
+    if row.de_article_id is None and not (result.outcome == "gone" and source
+                                          and normalize_url(source.base_url) == row.url_key):
         return
     moved = result.outcome == "ok" and result.final_url and normalize_url(result.final_url) != normalize_url(row.url)
     if result.outcome != "gone" and not moved:
@@ -532,7 +535,6 @@ def _docextractor_moved(s, row, result: ReadResult) -> None:
     dedupe = f"docextractor:{row.id}:{target}"
     if s.scalar(select(func.count()).select_from(EntryEvent).where(EntryEvent.dedupe_key == dedupe)):
         return
-    source = s.get(CatalogSource, row.de_source_id) if row.de_source_id else None
     page = f"{source.name if source else row.title or row.vendor_name}: the release-notes page [{row.url}]({row.url})"
     status = f" (HTTP {result.http_status})" if result.http_status else ""
     heading = f"{page} now redirects to [{result.final_url}]({result.final_url})" if moved else f"{page} is gone{status}"

@@ -14,7 +14,7 @@ from release_watch.catalog import sync_catalog
 from release_watch.config import Settings, get_settings
 from release_watch.db import make_engine, make_session_factory
 from release_watch.discovery.classify import label_pending
-from release_watch.discovery.heuristic import propose_candidates, upsert_proposals
+from release_watch.discovery.heuristic import check_moves, propose_candidates, upsert_proposals
 from release_watch.discovery.seeds import load_seeds
 from release_watch.docextractor import DocExtractorClient
 from release_watch.fetch import Fetcher
@@ -95,11 +95,10 @@ def discover(relabel: bool = typer.Option(False, help="Re-label every candidate,
 
     async def body(settings, session_factory) -> dict:
         counts = {"sync": await _sync(settings, session_factory)}
-        async with make_docextractor_client(settings) as client:
+        async with make_docextractor_client(settings) as client, make_fetcher(settings) as fetcher:
             with session_factory() as s:
                 proposals, counts["toc_errors"] = await propose_candidates(client, s)
-                counts["proposals"] = upsert_proposals(s, proposals)
-        async with make_fetcher(settings) as fetcher:
+                counts["proposals"] = upsert_proposals(s, proposals, await check_moves(s, fetcher, proposals))
             counts["labels"] = await label_pending(session_factory, fetcher, make_llm(settings), relabel=relabel)
         return counts
 
