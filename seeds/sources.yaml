@@ -404,12 +404,13 @@ watched_sources:
     (OCP 5.0 GA 2026-11-03), which re-points the pinned docs URL.'
 - vendor: Red Hat
   product: OADP
-  url: https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html/backup_and_restore/oadp-application-backup-and-restore
-  kind: entry_page
+  url: https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/administer-oadp_release_notes_intro
+  kind: index_page
   selector: null
   title: OADP release notes in the OCP 5.0 docs
-  notes: 'OCP 5.0 replaces the 4.22 URL from today (2026-11-03). Returns 200 with browser headers and lists OADP 1.6.0-1.6.2.
-    VERSION-PINNED to OCP 5.0.'
+  notes: 'Red Hat split its OCP books into one page per topic around 2026-12-12; the old /html/backup_and_restore/ addresses
+    (every OCP version) now redirect to the docs landing page with HTTP 200. One page per OADP release, linked from the
+    docs menu. VERSION-PINNED to OCP 5.0.'
 - vendor: Atempo
   product: Lina
   url: https://documentation.atempo.com/products-lifecycle-1/product-end-of-support-policies/lina-lifecycle.md
@@ -1107,6 +1108,15 @@ source_config:
     pick:
       type: versions
       json_path: data.*.versions.*.name
+# 3 children (OADP 1.6.2, 1.6.1, 1.6.0); a release's own page holds its notes
+- url: https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/administer-oadp_release_notes_intro
+  kind: index_page
+  follow:
+    mode: entry
+    pick:
+      type: links
+      href_regex: /administer-oadp_\d+(_\d+)+_release_notes$
+    child_selector: article
 # 44 children, newest "Satori Data Access Controller v1.2644"
 - url: https://documentation.commvault.com/11.46/software/release_notes.html
   kind: index_page
